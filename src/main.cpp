@@ -219,8 +219,7 @@ class Application final
         }
 
         raw_input_registered_ = RegisterRawMouseInput();
-        last_activity_tick_ = GetTickCount64();
-        StartWatchdog(last_activity_tick_);
+        StartWatchdog(GetTickCount64());
 
         MSG message{};
         int result = 0;
@@ -268,7 +267,7 @@ class Application final
     std::wstring executable_path_;
     abyss::StartupRegistration startup_;
 
-    ULONGLONG last_activity_tick_ = 0;
+    abyss::AutoHideTimer idle_;
     POINT last_cursor_position_{};
     bool have_cursor_position_ = false;
     std::array<bool, kMouseButtons.size()> button_down_{};
@@ -537,8 +536,7 @@ class Application final
             // while input is isolated from this process.
             have_cursor_position_ = false;
             button_down_.fill(false);
-            last_activity_tick_ = GetTickCount64();
-            RestorePointer();
+            OnMouseActivity();
             return false;
         }
 
@@ -586,24 +584,27 @@ class Application final
 
         // Paused only stops automatic hiding. A pointer hidden with Hide Now
         // stays hidden until the mouse is used, like any other hide.
-        if (!settings_.enabled)
+        if (!settings_.enabled || cursor_.hidden_target() == abyss::HideTarget::all)
         {
             return;
         }
 
-        const ULONGLONG delay_ms = static_cast<ULONGLONG>(settings_.delay_seconds) * 1000ULL;
-        if (cursor_.hidden() || now - last_activity_tick_ < delay_ms)
+        // A window can change its cursor under a stationary pointer. Keep
+        // checking while hidden, and start a fresh delay on every transition.
+        const auto target = menu_open_ || AnyButtonDown() ? abyss::HideTarget::none
+                                                          : abyss::CurrentAutoHideTarget();
+        if (!idle_.Ready(target, now, settings_.delay_seconds))
         {
+            RestorePointer();
             return;
         }
 
-        // Wait for another full delay instead of hiding while the tray menu is
-        // open, while a button is held (a paused drag or a held scroll arrow),
-        // or over a more privileged window, where Windows hides clicks and the
-        // wheel from this app so they could not bring the pointer back.
-        if (menu_open_ || AnyButtonDown() || ForegroundIsMorePrivileged() || !HidePointer())
+        // Check again after the foreground process lookup, which can take
+        // time. Never hide over a window whose clicks we cannot observe.
+        if (!cursor_.hidden() && (ForegroundIsMorePrivileged() ||
+                                  abyss::CurrentAutoHideTarget() != target || !HidePointer(target)))
         {
-            last_activity_tick_ = now;
+            idle_.Reset(now);
         }
     }
 
@@ -638,7 +639,7 @@ class Application final
 
     void OnMouseActivity() noexcept
     {
-        last_activity_tick_ = GetTickCount64();
+        idle_.Reset(GetTickCount64());
         RestorePointer();
     }
 
@@ -657,13 +658,13 @@ class Application final
     // the last restore is confirmed. A failed hide has already reloaded the
     // scheme; if a cursor is still transparent after that, a fresh copy of the
     // app reloads it.
-    bool HidePointer() noexcept
+    bool HidePointer(const abyss::HideTarget target) noexcept
     {
         if (!WatchdogRunning() || !restore_confirmed_)
         {
             return false;
         }
-        if (cursor_.Hide())
+        if (cursor_.Hide(target))
         {
             return true;
         }
@@ -832,6 +833,7 @@ class Application final
         anchor.x = raised_anchor.x;
         anchor.y = raised_anchor.y;
 
+        OnMouseActivity();
         menu_open_ = true;
         bool reopen = true;
         while (reopen && !cleanup_started_)
@@ -891,8 +893,8 @@ class Application final
             // this menu item does not count as new movement on the next tick
             // and bring it straight back.
             InitializeFallbackInputState();
-            last_activity_tick_ = GetTickCount64();
-            if (!HidePointer())
+            idle_.Reset(GetTickCount64());
+            if (!HidePointer(abyss::HideTarget::all))
             {
                 ShowError(L"The pointer can't be hidden safely right now. Abyss Cursor Hide "
                           L"only hides it while its watchdog is running and the last restore "
@@ -936,8 +938,7 @@ class Application final
 
     void ApplySettingsChange() noexcept
     {
-        last_activity_tick_ = GetTickCount64();
-        RestorePointer();
+        OnMouseActivity();
         UpdateTrayIcon();
     }
 

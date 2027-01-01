@@ -27,6 +27,27 @@ struct ScreenPoint
     int y = 0;
 };
 
+enum class HideTarget
+{
+    none,
+    arrow,
+    text,
+    all, // Explicit Hide Now only.
+};
+
+// An automatic hide is valid only while the same eligible shape stays idle.
+class AutoHideTimer final
+{
+  public:
+    void Reset(std::uint64_t now) noexcept;
+    [[nodiscard]] bool Ready(HideTarget target, std::uint64_t now,
+                             std::uint32_t delay_seconds) noexcept;
+
+  private:
+    HideTarget previous_ = HideTarget::none;
+    std::uint64_t since_ = 0;
+};
+
 [[nodiscard]] bool IsAllowedDelay(std::uint32_t seconds) noexcept;
 [[nodiscard]] AppSettings NormalizeSettings(AppSettings settings) noexcept;
 [[nodiscard]] ScreenPoint RaiseMenuAnchor(ScreenPoint point) noexcept;

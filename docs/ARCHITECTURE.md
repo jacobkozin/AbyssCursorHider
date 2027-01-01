@@ -13,7 +13,7 @@ installer, service, driver, network code or administrator component.
 Mouse input ──> WM_INPUT ──────────┐
                                    ├──> activity: restore cursor, reset idle timer
 100 ms poll (position, buttons) ───┘
-        └──> no activity for the delay ──> install transparent cursors
+        └──> idle arrow or I-beam for the delay ──> hide that shape only
              (not while the menu is open, a button is held, a more privileged
               window is in front, the watchdog is missing, or a restore is
               still unconfirmed)
@@ -77,6 +77,12 @@ of the foreground process before hiding and skips hiding over Task Manager, an
 admin terminal and similar windows. It also waits while the tray menu is open
 or a mouse button is held.
 
+On each timer tick, including during an automatic hide, `GetCursorInfo`
+identifies the global cursor. Only a showing shared arrow or I-beam qualifies.
+An unknown, hidden, suppressed or application-defined cursor, a failed query,
+or a switch to a different shape ends an automatic hide. Each new eligible
+shape gets a full delay, even if the pointer has not moved.
+
 Pausing auto-hide only stops automatic hiding. **Hide Now** hides the pointer
 until the mouse is used, whether auto-hide is on or paused. Before hiding, it
 takes a fresh polling baseline so the pointer's trip to the menu item is not
@@ -84,9 +90,11 @@ counted as new movement.
 
 ### `src/cursor_controller.cpp`
 
-Hiding creates a monochrome transparent cursor at the current cursor size for
-each standard cursor role (arrow, text, busy, hand, resize and so on) and passes
-it to `SetSystemCursor`. Windows takes ownership of a cursor only when it
+An automatic hide replaces only the selected role. **Hide Now** replaces all
+standard roles. The controller passes a transparent monochrome cursor at the
+current cursor size to `SetSystemCursor` for each selected role. It leaves the
+window's cursor handle selected so shape changes remain observable and the
+window keeps its preferred pointer on restore. Windows takes ownership only when it
 accepts the role, so a cursor it rejects is destroyed at once. The obsolete
 `OCR_SIZE` and `OCR_ICON` roles are left alone: Windows rejects `OCR_SIZE`, and
 5.0.0 never destroyed the rejected cursor, so every hide leaked one. If any

@@ -17,6 +17,8 @@ ctest --preset release
 
 - every delay in the menu is accepted, and unknown delays fall back to three
   seconds without changing the enabled state;
+- each delay restarts on mouse input, a change between arrow and text, or a
+  return from a feedback cursor, even at a fixed screen position;
 - the menu anchor moves exactly eight pixels up, including on monitors with
   negative coordinates;
 - numbers and process IDs are parsed strictly (no empty, signed, spaced,
@@ -28,6 +30,9 @@ ctest --preset release
 `abyss_cursor_tests` checks the cursor code with private cursors only; it
 never changes the system cursors of the machine running it:
 
+- only the shared, showing arrow and I-beam qualify for automatic hiding.
+  The hand, resize arrows, a private copy of the arrow, and missing, hidden
+  or suppressed cursors are excluded;
 - at 24, 32, 48 and 72 pixels, a completely transparent cursor is recognized,
   padding bits are ignored, and a black cursor, one with only its last pixel
   visible and one that inverts a single pixel are not taken for transparent;
@@ -44,7 +49,9 @@ thrown away after each job; anywhere else it reports itself as skipped. It:
 - replaces every cursor role three times and checks that none of them leaks a
   USER object, and reports what Windows does with the two obsolete roles (it
   rejects `OCR_SIZE` and accepts `OCR_ICON`);
-- hides and restores 2,000 times, checking that every role is transparent
+- renders every standard shape during automatic arrow and I-beam hides. Only
+  the selected role may be transparent, and every role must draw after restore;
+- hides and restores all roles 2,000 times, checking that every role is transparent
   while hidden and drawn again afterwards (also by rendering it), and that the
   USER and GDI object counts stay flat;
 - fills the process's USER object quota, as 5.0.0's leak did. A plain reload of
@@ -79,6 +86,13 @@ GitHub Actions only; the items below still describe the 5.0.0 run.
 
 ### Hiding and restoring
 
+- [ ] With a one-second delay, hover over window edges, corners and a tab
+      divider. Check the resize shapes while moving, at rest and during a drag.
+- [ ] Let the arrow hide, then move directly to a Steam link or button that
+      normally shows a hand. Check that the hand appears and stays visible.
+      Return to a plain arrow and check that the full delay elapses.
+- [ ] Change the shape under a stationary pointer. Check that the new shape
+      appears and an arrow or I-beam waits for the full delay before hiding.
 - [x] Hides after the selected delay (checked with 1 and 3 seconds).
 - [x] Movement restores the pointer (within 150 ms).
 - [x] Left, right, middle, back and forward buttons restore it.

@@ -6,6 +6,23 @@
 namespace abyss
 {
 
+void AutoHideTimer::Reset(const std::uint64_t now) noexcept
+{
+    since_ = now;
+}
+
+bool AutoHideTimer::Ready(const HideTarget target, const std::uint64_t now,
+                          const std::uint32_t delay_seconds) noexcept
+{
+    if (target != previous_)
+    {
+        previous_ = target;
+        Reset(now);
+    }
+    return (target == HideTarget::arrow || target == HideTarget::text) &&
+           now - since_ >= static_cast<std::uint64_t>(delay_seconds) * 1000ULL;
+}
+
 bool IsAllowedDelay(const std::uint32_t seconds) noexcept
 {
     return std::find(kDelayOptionsSeconds.begin(), kDelayOptionsSeconds.end(), seconds) !=

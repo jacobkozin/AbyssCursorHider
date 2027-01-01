@@ -29,6 +29,7 @@ constexpr int kCycles = 2000;
 constexpr long long kTolerance = 8;
 constexpr int kMaxReportedFailures = 25;
 constexpr DWORD kNormalRole = 32512;
+constexpr DWORD kTextRole = 32513;
 constexpr DWORD kHandRole = 32649;
 
 int g_failures = 0;
@@ -74,7 +75,7 @@ struct Role
 {
     DWORD id;
     const char* name;
-    bool target;   // replaced by CursorController::Hide
+    bool target;   // replaced by a manual Hide Now
     bool required; // Hide fails if Windows rejects it
 };
 
@@ -321,6 +322,42 @@ void ProbeRoles(const int width, const int height)
     }
     ReloadScheme();
     std::printf("Roles: USER change after the reload %+lld\n", UserObjects() - start);
+}
+
+// A window can switch to a resize cursor or a link hand before the app sees
+// any input. Those cursors must already draw while the idle pointer is hidden.
+void AutoHidePhase()
+{
+    abyss::CursorController controller(GetModuleHandleW(nullptr));
+    for (const auto target : {abyss::HideTarget::arrow, abyss::HideTarget::text})
+    {
+        const DWORD hidden = target == abyss::HideTarget::arrow ? kNormalRole : kTextRole;
+        if (!controller.Hide(target))
+        {
+            Fail("automatic hide failed", hidden);
+            ReloadScheme();
+            continue;
+        }
+        for (const Role& role : kRoles)
+        {
+            const HCURSOR cursor = role.target ? SystemCursor(role.id) : nullptr;
+            if (cursor == nullptr && !role.required)
+            {
+                continue;
+            }
+            const Rendered expected = role.id == hidden ? Rendered::invisible : Rendered::visible;
+            if (RenderCursor(cursor) != expected)
+            {
+                Fail("wrong cursor visibility during automatic hide", hidden, role.id);
+            }
+        }
+        const bool restored = controller.Restore();
+        if (RenderTargetRoles(true) != AllRoles::visible || !restored || controller.hidden())
+        {
+            Fail("automatic hide did not restore the cursor scheme", hidden);
+            ReloadScheme();
+        }
+    }
 }
 
 void StressHideRestore()
@@ -705,6 +742,7 @@ int wmain(const int argc, wchar_t** const argv)
     }
 
     ProbeRoles(width, height);
+    AutoHidePhase();
     StressHideRestore();
     QuotaPhase(application);
     WatchdogPhase(application);

@@ -18,8 +18,9 @@ access and nothing extra to install.
 
 ## Features
 
-- Hides the pointer after 1, 2, 3, 5, 10, 15, 30 or 60 seconds without mouse
-  input (3 seconds by default).
+- Hides an idle arrow or text cursor after 1, 2, 3, 5, 10, 15, 30 or 60 seconds
+  (3 seconds by default). Resize arrows, link hands and other feedback cursors
+  stay visible. A shape change restarts the delay.
 - Brings it back on any movement, click (left, right, middle, back, forward)
   or turn of the mouse wheel. Typing does not count, so the pointer stays out
   of the way while you type.
@@ -64,9 +65,10 @@ second one is the watchdog; leave it running.
 ## How it works
 
 Windows has no setting that hides the pointer everywhere, so the app does what
-cursor hiders generally do. When the delay runs out, it swaps every standard
-system cursor for a transparent one with `SetSystemCursor`. When the mouse is
-used again, it reloads your normal cursor scheme with
+cursor hiders generally do. When the delay runs out, it swaps only the active
+standard arrow or text cursor for a transparent one with `SetSystemCursor`.
+**Hide Now** explicitly hides all standard shapes until the next mouse input.
+To bring the pointer back, it reloads your normal cursor scheme with
 `SystemParametersInfo(SPI_SETCURSORS)` and reads each cursor back to check that
 none is still transparent. When Windows cannot load a cursor's file, for
 example one from a deleted cursor pack, it keeps the transparent cursor, so the
@@ -78,7 +80,8 @@ It watches the mouse two ways:
 
 - **Raw Input** events bring the pointer back the moment the mouse moves,
   clicks or scrolls.
-- A **100 ms poll** of the pointer position and buttons backs it up.
+- A **100 ms poll** checks position, buttons and cursor shape. A change in
+  shape ends an automatic hide even when the mouse stays still.
 
 Over the windows of more privileged programs, such as Task Manager or an admin
 terminal, Windows hides clicks and the wheel from normal programs, so the app

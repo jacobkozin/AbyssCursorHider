@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     AbyssCursorHide
-    VERSION 5.0.1
+    VERSION 5.0.2
     DESCRIPTION "A small native Windows utility that hides an idle mouse cursor"
     LANGUAGES CXX RC
 )

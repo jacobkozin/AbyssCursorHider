@@ -17,6 +17,32 @@ void Check(const bool condition, const std::string_view message)
     }
 }
 
+void CheckAutoHide(const std::uint32_t delay)
+{
+    using abyss::HideTarget;
+    abyss::AutoHideTimer timer;
+    const std::uint64_t ms = 1000ULL * delay;
+    const std::uint64_t start = 5000000000ULL;
+    Check(!timer.Ready(HideTarget::arrow, start, delay), "start with a full delay");
+    Check(!timer.Ready(HideTarget::arrow, start + ms - 1, delay), "do not hide early");
+    Check(timer.Ready(HideTarget::arrow, start + ms, delay), "an idle arrow can hide");
+    Check(timer.Ready(HideTarget::arrow, start + ms + 100, delay), "stay hidden while idle");
+
+    const auto hover = start + 2 * ms;
+    Check(!timer.Ready(HideTarget::none, hover, delay), "restore on stationary hover change");
+    Check(!timer.Ready(HideTarget::none, hover + 5 * ms, delay), "keep feedback visible");
+    const auto back = hover + 6 * ms;
+    Check(!timer.Ready(HideTarget::arrow, back, delay), "restart on return to the arrow");
+    Check(!timer.Ready(HideTarget::arrow, back + ms - 1, delay), "wait the full delay again");
+    Check(!timer.Ready(HideTarget::text, back + ms, delay), "restart on arrow to text");
+    Check(timer.Ready(HideTarget::text, back + 2 * ms, delay), "an idle text cursor can hide");
+    timer.Reset(back + 3 * ms);
+    Check(!timer.Ready(HideTarget::text, back + 4 * ms - 1, delay), "input resets the timer");
+    Check(timer.Ready(HideTarget::text, back + 4 * ms, delay), "hide after renewed inactivity");
+    Check(!timer.Ready(HideTarget::all, back + 5 * ms, delay), "never auto-hide all roles");
+    Check(!timer.Ready(HideTarget::all, back + 6 * ms, delay), "manual hide stays explicit");
+}
+
 } // namespace
 
 int main()
@@ -26,6 +52,7 @@ int main()
     for (const std::uint32_t delay : abyss::kDelayOptionsSeconds)
     {
         Check(abyss::IsAllowedDelay(delay), "documented delay should be accepted");
+        CheckAutoHide(delay);
     }
     Check(!abyss::IsAllowedDelay(0), "zero delay should be rejected");
     Check(!abyss::IsAllowedDelay(4), "undocumented delay should be rejected");

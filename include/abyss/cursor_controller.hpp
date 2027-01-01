@@ -1,5 +1,7 @@
 #pragma once
 
+#include "abyss/core.hpp"
+
 #include <windows.h>
 
 #include <array>
@@ -14,6 +16,10 @@ namespace abyss
 using CursorRoleMask = std::uint32_t;
 inline constexpr std::size_t kCursorRoleCount = 16;
 inline constexpr CursorRoleMask kAllCursorRoles = 0xFFFFU;
+
+// Only the visible, shared Windows arrow and I-beam qualify for auto-hide.
+[[nodiscard]] HideTarget AutoHideTarget(const CURSORINFO& info) noexcept;
+[[nodiscard]] HideTarget CurrentAutoHideTarget() noexcept;
 
 // Reloads the user's cursor scheme with SPI_SETCURSORS and returns what Windows
 // reports. Windows loads the scheme's files inside the calling process and
@@ -50,10 +56,10 @@ class CursorController final
     CursorController(const CursorController&) = delete;
     CursorController& operator=(const CursorController&) = delete;
 
-    // Replaces every cursor role with a transparent cursor. Returns false when
+    // Replaces the requested cursor role(s) with transparent cursors. Returns false when
     // nothing was hidden; any roles already replaced are reloaded again, and
     // CursorRolesVisible(expected_roles()) tells whether that worked.
-    [[nodiscard]] bool Hide() noexcept;
+    [[nodiscard]] bool Hide(HideTarget target = HideTarget::all) noexcept;
 
     // Reloads the cursor scheme if this controller hid the pointer, and puts
     // back the copy Hide kept of any cursor the reload left transparent.
@@ -62,6 +68,7 @@ class CursorController final
     // way, because repeating the same steps in this process cannot fix that.
     [[nodiscard]] bool Restore() noexcept;
     [[nodiscard]] bool hidden() const noexcept;
+    [[nodiscard]] HideTarget hidden_target() const noexcept;
 
     // The roles that were visible just before the last hide, which a restore
     // must bring back. A role the user's own scheme leaves blank is not in it.
@@ -72,7 +79,7 @@ class CursorController final
     void ReleaseSavedCursors() noexcept;
 
     HINSTANCE instance_ = nullptr;
-    bool hidden_ = false;
+    HideTarget hidden_target_ = HideTarget::none;
     CursorRoleMask expected_roles_ = kAllCursorRoles;
     // Copies of the cursors that were visible just before the last hide.
     std::array<HCURSOR, kCursorRoleCount> saved_cursors_{};

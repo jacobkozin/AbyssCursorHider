@@ -56,6 +56,36 @@ DWORD GdiObjects()
     return GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
 }
 
+void CheckAutoHideTargets()
+{
+    using abyss::HideTarget;
+    CURSORINFO info{};
+    info.cbSize = sizeof(info);
+    info.flags = CURSOR_SHOWING;
+    info.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    Check(abyss::AutoHideTarget(info) == HideTarget::arrow, "allow the shared arrow");
+    info.flags = 0;
+    Check(abyss::AutoHideTarget(info) == HideTarget::none, "leave a hidden cursor alone");
+    info.flags = CURSOR_SUPPRESSED;
+    Check(abyss::AutoHideTarget(info) == HideTarget::none, "leave touch input alone");
+    info.flags = CURSOR_SHOWING;
+    info.hCursor = nullptr;
+    Check(abyss::AutoHideTarget(info) == HideTarget::none, "ignore a missing cursor");
+    info.hCursor = LoadCursorW(nullptr, IDC_IBEAM);
+    Check(abyss::AutoHideTarget(info) == HideTarget::text, "allow the shared text cursor");
+    for (const auto id : {IDC_HAND, IDC_SIZEWE, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZENESW,
+                          IDC_SIZEALL, IDC_WAIT, IDC_APPSTARTING, IDC_CROSS, IDC_NO, IDC_HELP})
+    {
+        info.hCursor = LoadCursorW(nullptr, id);
+        Check(info.hCursor != nullptr && abyss::AutoHideTarget(info) == HideTarget::none,
+              "leave feedback cursors visible");
+    }
+    info.hCursor = CopyCursor(LoadCursorW(nullptr, IDC_ARROW));
+    Check(info.hCursor != nullptr && abyss::AutoHideTarget(info) == HideTarget::none,
+          "a private copy of the arrow belongs to the application");
+    Destroy(info.hCursor);
+}
+
 // 24 and 48 have WORD-aligned rows that are not DWORD-aligned (48 px is the
 // cursor size at 150% scaling), so a stride mistake shows up there.
 void CheckSize(const int size)
@@ -106,6 +136,7 @@ void CheckSize(const int size)
 
 int main()
 {
+    CheckAutoHideTargets();
     for (const int size : std::array<int, 4>{24, 32, 48, 72})
     {
         CheckSize(size);

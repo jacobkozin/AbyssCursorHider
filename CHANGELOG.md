@@ -3,6 +3,16 @@
 Notable changes are recorded here. The v4 entries are reconstructed from the
 verified release notes and development conversation; v4.17 itself is binary-only.
 
+## [5.0.2] - Unreleased
+
+### Fixed
+
+- Automatic hiding now affects only the idle arrow or text cursor. Resize
+  arrows, link hands and other feedback cursors stay visible, even when a
+  window changes the pointer without mouse movement. Returning to the arrow
+  or text cursor starts a fresh delay. **Hide Now** still hides all standard
+  shapes until the next mouse input.
+
 ## [5.0.1] - 2026-11-14
 
 ### Fixed

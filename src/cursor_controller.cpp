@@ -151,11 +151,34 @@ bool NearHandleQuota() noexcept
 
 } // namespace
 
+HideTarget AutoHideTarget(const CURSORINFO& info) noexcept
+{
+    if (info.flags != CURSOR_SHOWING || info.hCursor == nullptr)
+    {
+        return HideTarget::none;
+    }
+    if (info.hCursor == LoadCursorW(nullptr, IDC_ARROW))
+    {
+        return HideTarget::arrow;
+    }
+    if (info.hCursor == LoadCursorW(nullptr, IDC_IBEAM))
+    {
+        return HideTarget::text;
+    }
+    return HideTarget::none;
+}
+
+HideTarget CurrentAutoHideTarget() noexcept
+{
+    CURSORINFO info{};
+    info.cbSize = sizeof(info);
+    return GetCursorInfo(&info) != FALSE ? AutoHideTarget(info) : HideTarget::none;
+}
+
 bool ReloadSystemCursorScheme() noexcept
 {
-    const BOOL reloaded = SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0);
-    SetCursor(LoadCursorW(nullptr, IDC_ARROW));
-    return reloaded != FALSE;
+    // Let the window under the pointer keep its chosen shape.
+    return SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0) != FALSE;
 }
 
 bool RestoreSystemCursorScheme(const CursorRoleMask expected) noexcept
@@ -226,7 +249,7 @@ CursorController::CursorController(const HINSTANCE instance) noexcept : instance
 
 CursorController::~CursorController()
 {
-    if (hidden_)
+    if (hidden())
     {
         (void)Restore();
     }
@@ -243,7 +266,6 @@ CursorController::~CursorController()
 void CursorController::PutBackSavedCursors() noexcept
 {
     const CursorRoleMask visible = VisibleCursorRoles();
-    bool put_back = false;
     for (std::size_t index = 0; index < kCursorTargets.size(); ++index)
     {
         const CursorRoleMask bit = CursorRoleMask{1} << index;
@@ -252,12 +274,7 @@ void CursorController::PutBackSavedCursors() noexcept
             SetSystemCursor(saved, kCursorTargets[index].id) != FALSE)
         {
             saved = nullptr;
-            put_back = true;
         }
-    }
-    if (put_back)
-    {
-        SetCursor(LoadCursorW(nullptr, IDC_ARROW));
     }
 }
 
@@ -273,11 +290,15 @@ void CursorController::ReleaseSavedCursors() noexcept
     }
 }
 
-bool CursorController::Hide() noexcept
+bool CursorController::Hide(const HideTarget target) noexcept
 {
-    if (hidden_)
+    if (target == HideTarget::none)
     {
-        return true;
+        return false;
+    }
+    if (hidden())
+    {
+        return hidden_target_ == target;
     }
 
     // The largest accessibility pointer sizes can exceed the cap; a smaller
@@ -304,13 +325,22 @@ bool CursorController::Hide() noexcept
     bool all_required_succeeded = true;
     unsigned int success_count = 0;
 
-    for (const CursorTarget target : kCursorTargets)
+    // Never blank a hand or resize pointer just because the arrow is idle.
+    // A window can change shape even before the next mouse input arrives.
+    for (const CursorTarget role : kCursorTargets)
     {
-        if (ReplaceWithTransparentCursor(instance_, target.id, width, height))
+        const bool selected = target == HideTarget::all ||
+                              (target == HideTarget::arrow && role.id == kOcrNormal) ||
+                              (target == HideTarget::text && role.id == kOcrIBeam);
+        if (!selected)
+        {
+            continue;
+        }
+        if (ReplaceWithTransparentCursor(instance_, role.id, width, height))
         {
             ++success_count;
         }
-        else if (target.required)
+        else if (role.required)
         {
             all_required_succeeded = false;
         }
@@ -326,19 +356,20 @@ bool CursorController::Hide() noexcept
         return false;
     }
 
-    hidden_ = true;
-    SetCursor(nullptr);
+    // Keep the shared cursor selected so GetCursorInfo can follow shape
+    // changes while its image is transparent.
+    hidden_target_ = target;
     return true;
 }
 
 bool CursorController::Restore() noexcept
 {
-    if (!hidden_)
+    if (!hidden())
     {
         return true;
     }
 
-    hidden_ = false;
+    hidden_target_ = HideTarget::none;
     bool restored = RestoreSystemCursorScheme(expected_roles_);
     if (!restored)
     {
@@ -351,7 +382,12 @@ bool CursorController::Restore() noexcept
 
 bool CursorController::hidden() const noexcept
 {
-    return hidden_;
+    return hidden_target_ != HideTarget::none;
+}
+
+HideTarget CursorController::hidden_target() const noexcept
+{
+    return hidden_target_;
 }
 
 CursorRoleMask CursorController::expected_roles() const noexcept
